@@ -91,9 +91,23 @@ await runSuite("surfaces", {
     }
   },
 
-  "wavy bowl: has higher-loss ripples (local structure) away from origin": () => {
+  "wavy bowl: has real local minima away from origin": () => {
     const s = SURFACES.wavy;
-    assert(s.f(1.5, 1.5) > s.f(0, 0), "ripple hills exist away from origin");
+    const nearLocalMin = { x: 2.497, y: -2.497 };
+    assert(s.f(nearLocalMin.x, nearLocalMin.y) > s.f(0, 0), "local minimum is worse than the global origin");
+    assert(Math.hypot(...s.grad(nearLocalMin.x, nearLocalMin.y)) < 0.02, "nearby local minimum should be stationary");
+  },
+
+  "flat valley: x is a gradient-free direction": () => {
+    const s = SURFACES.flatvalley;
+    assertClose(s.f(2.5, 0), 0, 1e-12);
+    assertArrayClose(s.grad(2.5, 2.5), [0, 2.5], 1e-12);
+  },
+
+  "corrugated valley: ripples create higher local basins": () => {
+    const s = SURFACES.corrugated;
+    assertClose(s.f(0, 0), 0, 1e-12);
+    assert(s.f(2.25, 0) > s.f(1.16, 0), "outer ripple basin should be worse than inner basin");
   },
 
   "analytic grad matches numerical grad (all surfaces)": () => {

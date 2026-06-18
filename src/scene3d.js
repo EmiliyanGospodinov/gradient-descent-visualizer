@@ -11,6 +11,7 @@ const BALL_COLORS = {
   momentum: 0xff6c8c,
   rmsprop: 0x4ade80,
   adam: 0xfbbf24,
+  adamw: 0xc084fc,
 };
 
 export class Scene3D {

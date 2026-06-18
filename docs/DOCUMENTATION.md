@@ -146,16 +146,34 @@ Each surface was chosen to teach exactly one concept. All values below are measu
 
 ### 4.5 Wavy bowl — local bumps on the way down
 
-- **Formula:** `f = x² + y² + 0.15·(1 − cos 2x)(1 − cos 2y)`
-- **Gradient:** `∇f = [2x + 0.3·sin 2x·(1 − cos 2y), 2y + 0.3·(1 − cos 2x)·sin 2y]`
+- **Formula:** `f = 0.08(x²+y²) + (1 − cos 5x) + (1 − cos 5y)`
+- **Gradient:** `∇f = [0.16x + 5 sin 5x, 0.16y + 5 sin 5y]`
 - **Domain:** x, y ∈ [−3, 3]
-- **Global minimum:** (0, 0), `f = 0`. The ripple term is always ≥ 0, so the origin is provably the global minimum (verified across a dense grid).
-- **Start (2.5, −2):** `f = 10.43`, `|∇f| = 5.93`
-- **Teaches:** Real landscapes are bumpy. Ripples create local structure, but a well-behaved optimizer still finds the global valley.
+- **Global minimum:** (0, 0), `f = 0`. Both cosine terms are non-negative, so the origin is provably the global minimum (verified across a dense grid).
+- **Start (2.5, −2):** `f = 2.66`, `|∇f| = 2.40`
+- **Teaches:** Real landscapes are bumpy. The cosine wells create real local minima, so the start point can determine whether descent reaches the global valley or settles elsewhere.
+
+### 4.6 Flat valley — where AdamW is visible
+
+- **Formula:** `f = 0.5y²`
+- **Gradient:** `∇f = [0, y]`
+- **Domain:** x, y ∈ [−3, 3]
+- **Global minima:** every point with `y = 0` minimizes the raw loss; `(0, 0)` is the smallest-norm representative.
+- **Start (2.5, 2.5):** `f = 3.125`, `|∇f| = 2.5`
+- **Teaches:** The loss gives no signal in the x-direction. Adam reduces `y` but keeps `x`; AdamW reduces `y` and separately shrinks `x` via decoupled weight decay. This mirrors overparameterized models where many directions are weakly constrained by training loss.
+
+### 4.7 Corrugated valley — where RMSProp can stall
+
+- **Formula:** `f = 0.02x² + 0.5y² + 0.02(1 − cos 5x)`
+- **Gradient:** `∇f = [0.04x + 0.1 sin 5x, y]`
+- **Domain:** x, y ∈ [−3, 3]
+- **Global minimum:** (0, 0), `f = 0`, with higher ripple basins along x.
+- **Start (2.8, 2.2):** `f ≈ 2.65`, `|∇f| ≈ 2.18`
+- **Teaches:** RMSProp adapts step sizes using squared gradients, but it still follows the current gradient direction. Adam adds a first-moment average, so persistent downhill direction survives oscillating ripple gradients.
 
 ---
 
-## 5. The four optimizers
+## 5. The optimizers
 
 All four are implemented from scratch as pure functions in `src/optimizers.js`. `g` is the gradient; `lr` is the learning rate.
 
@@ -196,6 +214,10 @@ m̂ = m / (1 − β₁ᵗ),  v̂ = v / (1 − β₂ᵗ)   (bias correction)
 
 Combines Momentum and RMSProp, with bias correction for the early steps. It is the default optimizer in most modern deep learning, and the demo shows why.
 
+### 5.5 AdamW
+
+AdamW uses the same adaptive Adam step, but applies weight decay separately from the gradient update. This matters because adaptive denominators can otherwise scale the regularization term unevenly. In the flat-valley surface, the x-gradient is zero; AdamW still shrinks x because weight decay is decoupled from the loss gradient. In the corrugated-valley surface, Adam also shows why the first-moment term matters: it can smooth oscillating gradient directions that make RMSProp stall.
+
 ---
 
 ## 6. How it was built — chunk by chunk
@@ -206,7 +228,7 @@ The project was built in deliberate, isolated units. **Each unit's math was test
 |---|--------|----------------|-------------|
 | 0 | `scaffold repo with test harness` | Project skeleton, MIT license, a dependency-free test runner | Harness self-test (3 tests) |
 | 1 | `loss surfaces with verified analytic gradients` | 5 surfaces + hand-derived gradients | 13 tests incl. finite-difference check |
-| 2 | `optimizers with convergence tests` | SGD, Momentum, RMSProp, Adam | 13 tests (6 unit + 7 convergence) |
+| 2 | `optimizers with convergence tests` | SGD, Momentum, RMSProp, Adam, AdamW | 15 tests (7 unit + 8 convergence) |
 | 3 | `descent trajectory generator` | The step-by-step descent loop | 10 tests |
 | 4 | `3D gradient descent visualizer` | Three.js surface, marker, controls, loss chart | Manual browser verification |
 | 5 | `fix: stabilize optimizers + bloom aesthetics` | Gradient clipping, per-optimizer rates, bloom glow, smooth motion | Re-ran full suite + benchmark |
@@ -228,26 +250,27 @@ This is the most instructive part of the project, because it mirrors a real prob
 
 ### 7.1 The bug
 
-In the first visual version, the "optimizer race" used **one shared learning rate (0.1)** for all four optimizers. On steep surfaces, some balls simply **vanished**.
+In the first visual version, the "optimizer race" used **one shared learning rate (0.1)** for all optimizers. On steep surfaces, some balls simply **vanished**.
 
 **Why — measured directly.** With `lr = 0.1` and no safeguards:
 
-| Surface | SGD | Momentum | RMSProp | Adam |
-|---------|-----|----------|---------|------|
-| Bowl | ok | ok | ok | ok |
-| Wavy | ok | ok | ok | ok |
-| Himmelblau | **diverged at step 6** | **diverged at step 6** | ok | ok |
-| Rosenbrock | **diverged at step 4** | **diverged at step 4** | ok | ok |
+| Surface | SGD | Momentum | RMSProp | Adam | AdamW |
+|---------|-----|----------|---------|------|-------|
+| Bowl | ok | ok | ok | ok | ok |
+| Wavy | ok | ok | ok | ok | ok |
+| Himmelblau | **diverged at step 6** | **diverged at step 6** | ok | ok | ok |
+| Rosenbrock | **diverged at step 4** | **diverged at step 4** | ok | ok | ok |
 
 On Rosenbrock the starting gradient magnitude is **153.38**. A step of `0.1 × 153.38 ≈ 15.3` rockets the ball far off the surface; the next gradient is even larger, and within four steps the position becomes `NaN`/`Infinity`. A ball at a non-finite position is not drawn — hence "only 2 balls show up."
 
 ### 7.2 The fix (three real techniques)
 
 1. **Gradient clipping.** Before each step, if the gradient's length exceeds a cap, it is rescaled down to that cap (direction preserved). This bounds the step size so steep surfaces stay stable. The *true* gradient is still reported in the stats; only the *step* uses the clipped value. This is a standard technique in real deep-learning training.
-2. **Per-optimizer learning rates.** SGD needs a smaller rate than Adam. In race mode each optimizer gets its own tuned rate (locked in `src/visConfig.js`), found by a parameter sweep.
-3. **Divergence guard.** As a final safety net, the descent loop refuses to emit a non-finite point — if a run still explodes, it stops cleanly and flags the last good point as `diverged`, so the visuals never receive `NaN`.
+2. **Per-optimizer learning rates.** SGD needs a smaller rate than Adam. In race mode each optimizer can use its own tuned rate (locked in `src/visConfig.js`), found by a parameter sweep. The UI can turn this off to use one shared learning rate and intentionally show failures.
+3. **Gradient-clipping control.** The UI can apply each surface's clipping default, tune the clip norm, or turn clipping off to show exploding updates.
+4. **Divergence guard.** As a final safety net, the descent loop refuses to emit a non-finite point — if a run still explodes, it stops cleanly and flags the last good point as `diverged`, so the visuals never receive `NaN`.
 
-**Result (measured):** with the tuned configs, **all four optimizers stay finite on every surface.** This is enforced by an automated test, so the bug cannot silently return.
+**Result (measured):** with the tuned configs, **all optimizers stay finite on every surface.** This is enforced by an automated test, so the bug cannot silently return.
 
 ### 7.3 Why this is a feature, not a hack
 
@@ -263,7 +286,7 @@ Gradient clipping and per-parameter learning rates are not tricks invented for t
 - **Target rings:** each true minimum is marked by a pulsing gold ring, so you can see the goal the ball is heading toward.
 - **Synced loss chart:** a 2D chart at the bottom plots loss vs. step for every active optimizer, in matching colors.
 - **Color legend:** an overlay lists which color is which optimizer (one entry in single mode, four in race mode).
-- **Controls:** surface picker, optimizer picker, learning-rate slider (auto-set to a sensible default per surface), speed slider (steps/second), trail toggle, and the optimizer-race toggle.
+- **Controls:** surface picker, optimizer picker, learning-rate slider (auto-set to a sensible default per surface), weight-decay slider, start-point sliders, gradient-clipping controls, speed slider (steps/second), trail toggle, and the optimizer-race toggle. In race mode, **Use tuned race rates** keeps the demo stable; turning it off makes all optimizers share the visible learning rate so instability is easy to demonstrate.
 
 ---
 
@@ -282,7 +305,7 @@ All numbers below come directly from running the tuned configurations.
 | RMSProp | 23 |
 | Adam | 26 |
 
-**Wavy bowl** (ripples don't stop anyone):
+**Wavy bowl** (default start gets trapped in a local minimum):
 
 | Optimizer | Reached the minimum at step |
 |-----------|------------------------------|
@@ -331,7 +354,7 @@ All four minima are reachable; the only thing that changed was where the ball st
 Each conclusion is backed by the measured data above.
 
 1. **The calculus is correct.** Analytic gradients match an independent numerical method to ~10⁻¹¹–10⁻⁹. (§3.3)
-2. **Gradient descent reliably solves convex problems.** On the bowl and the wavy bowl, all four optimizers reach the global minimum, differing only in speed. (§9.1)
+2. **Gradient descent reliably solves convex problems.** On the bowl and the wavy bowl, the convex bowl is solved reliably, while the wavy bowl can trap optimizers in local minima, differing only in speed. (§9.1)
 3. **Starting point matters when there are multiple minima.** On Himmelblau, four different starts led to four different global minima with the same algorithm. (§9.2)
 4. **A zero gradient is not always a solution.** The saddle has `∇f = 0` at the origin yet no minimum; descent correctly refuses to settle there. (§4.2, §9.1)
 5. **Naive step sizes explode on steep surfaces.** With `lr = 0.1` and no clipping, SGD and Momentum diverge to `NaN` within 4–6 steps on Rosenbrock and Himmelblau. (§7.1)
@@ -356,7 +379,7 @@ npx serve .
 **Suggested things to try in the browser:**
 
 1. **Bowl + Play** — watch the ball roll smoothly into the pulsing gold ring.
-2. **Optimizer race** — all four colored balls descend together (the legend shows which is which).
+2. **Optimizer race** — all five colored balls descend together (the legend shows which is which).
 3. **Rosenbrock + race** — watch the blue SGD ball stall in the valley while the others reach the bottom.
 4. **Himmelblau** — switch surfaces and see balls split toward different valleys.
 
@@ -368,7 +391,7 @@ A neural network has not two parameters but often **millions**. Its loss surface
 
 1. Compute the loss (how wrong the model is).
 2. Compute the gradient of the loss with respect to every parameter (this is **backpropagation**).
-3. Take a small step opposite the gradient (using SGD / Momentum / RMSProp / **Adam**).
+3. Take a small step opposite the gradient (using SGD / Momentum / RMSProp / **Adam** / **AdamW**).
 4. Repeat for many steps.
 
 This 2D demo is the same loop, shrunk to a surface you can see and rotate. Everything you observe — convergence speed, getting stuck, exploding steps, the value of Adam — happens for the same reasons in a real network.
@@ -387,7 +410,7 @@ This 2D demo is the same loop, shrunk to a surface you can see and rotate. Every
 - **Saddle point:** a flat spot (zero gradient) that is a minimum in one direction and a maximum in another.
 - **Convex:** bowl-shaped; has a single minimum and is easy to optimize.
 - **Gradient clipping:** capping the gradient's magnitude to keep step sizes bounded.
-- **Optimizer:** the rule that turns a gradient into a parameter update (SGD, Momentum, RMSProp, Adam).
+- **Optimizer:** the rule that turns a gradient into a parameter update (SGD, Momentum, RMSProp, Adam, AdamW).
 - **Backpropagation:** the algorithm that efficiently computes the gradient of a neural network's loss.
 
 ---

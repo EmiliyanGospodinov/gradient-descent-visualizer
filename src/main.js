@@ -10,7 +10,9 @@ const CAPTIONS = {
   saddle: "Saddle point: the gradient is zero at the center, but it's not a minimum — the ball rolls off instead of settling.",
   himmelblau: "Four equal minima: where you start determines which valley you fall into.",
   rosenbrock: "Banana valley: plain SGD crawls and stalls — watch Momentum and Adam reach the bottom.",
-  wavy: "Rippled landscape: small hills on the way down to the global minimum at the center.",
+  wavy: "Rippled landscape: local minima can trap descent before it reaches the global valley.",
+  flatvalley: "Flat valley: the loss gives no reason to change x, so AdamW's decoupled weight decay visibly shrinks it.",
+  corrugated: "Corrugated valley: RMSProp rescales gradients, but Adam also smooths their direction with momentum.",
 };
 
 const OPTIMIZER_IDS = Object.keys(OPTIMIZERS);
@@ -35,6 +37,16 @@ class App {
     this.optimizerSelect = document.getElementById("optimizer-select");
     this.lrSlider = document.getElementById("lr-slider");
     this.lrValue = document.getElementById("lr-value");
+    this.weightDecaySlider = document.getElementById("weight-decay-slider");
+    this.weightDecayValue = document.getElementById("weight-decay-value");
+    this.useTunedRace = document.getElementById("use-tuned-race");
+    this.useGradientClipping = document.getElementById("use-gradient-clipping");
+    this.clipSlider = document.getElementById("clip-slider");
+    this.clipValue = document.getElementById("clip-value");
+    this.startXSlider = document.getElementById("start-x-slider");
+    this.startYSlider = document.getElementById("start-y-slider");
+    this.startXValue = document.getElementById("start-x-value");
+    this.startYValue = document.getElementById("start-y-value");
     this.speedSlider = document.getElementById("speed-slider");
     this.btnPlay = document.getElementById("btn-play");
     this.btnReset = document.getElementById("btn-reset");
@@ -89,9 +101,33 @@ class App {
       this.lrValue.textContent = Number(this.lrSlider.value).toFixed(3);
       this.reset();
     });
+    this.weightDecaySlider.addEventListener("input", () => {
+      this.weightDecayValue.textContent = Number(this.weightDecaySlider.value).toFixed(3);
+      this.reset();
+    });
+    this.useTunedRace.addEventListener("change", () => {
+      this._updateControlAvailability();
+      this.reset();
+    });
+    this.useGradientClipping.addEventListener("change", () => {
+      this._updateClipValueLabel();
+      this.reset();
+    });
+    this.clipSlider.addEventListener("input", () => {
+      this._updateClipValueLabel();
+      this.reset();
+    });
+    this.startXSlider.addEventListener("input", () => {
+      this.startXValue.textContent = Number(this.startXSlider.value).toFixed(2);
+      this.reset();
+    });
+    this.startYSlider.addEventListener("input", () => {
+      this.startYValue.textContent = Number(this.startYSlider.value).toFixed(2);
+      this.reset();
+    });
     this.showTrail.addEventListener("change", () => this.reset());
     this.showRace.addEventListener("change", () => {
-      this.lrSlider.disabled = this.showRace.checked;
+      this._updateControlAvailability();
       this.reset();
     });
     this.btnPlay.addEventListener("click", () => this.togglePlay());
@@ -113,9 +149,43 @@ class App {
   }
 
   _applySurfaceDefaults() {
-    const cfg = getVisConfig(this.surfaceSelect.value);
+    const surface = this.surface;
+    const cfg = getVisConfig(surface.id);
+    const weightDecay = cfg.weightDecay ?? 0.01;
     this.lrSlider.value = String(cfg.defaultLr);
     this.lrValue.textContent = cfg.defaultLr.toFixed(3);
+    const clipNorm = Number.isFinite(cfg.clipNorm) ? cfg.clipNorm : Number(this.clipSlider.max);
+    this.weightDecaySlider.value = String(weightDecay);
+    this.weightDecayValue.textContent = weightDecay.toFixed(3);
+    this.useGradientClipping.checked = Number.isFinite(cfg.clipNorm);
+    this.clipSlider.value = String(clipNorm);
+    this._updateClipValueLabel();
+    this._setStartControls(surface.defaultStart);
+    this._updateControlAvailability();
+  }
+
+  _updateControlAvailability() {
+    this.lrSlider.disabled = this.showRace.checked && this.useTunedRace.checked;
+  }
+
+  _updateClipValueLabel() {
+    this.clipValue.textContent = this.useGradientClipping.checked
+      ? Number(this.clipSlider.value).toFixed(1)
+      : "off";
+  }
+
+  _setStartControls(start) {
+    this.startXSlider.value = String(start.x);
+    this.startYSlider.value = String(start.y);
+    this.startXValue.textContent = start.x.toFixed(2);
+    this.startYValue.textContent = start.y.toFixed(2);
+  }
+
+  get startPoint() {
+    return {
+      x: Number(this.startXSlider.value),
+      y: Number(this.startYSlider.value),
+    };
   }
 
   reset() {
@@ -134,11 +204,16 @@ class App {
     this.scene.setupMarkers(this.optIds, this.showTrail.checked);
     this._updateLegend();
 
+    const start = this.startPoint;
+    const weightDecay = Number(this.weightDecaySlider.value);
+    const clipNorm = this.useGradientClipping.checked ? Number(this.clipSlider.value) : Infinity;
+    const useTunedRace = this.useTunedRace.checked;
     this.trajectories = this.optIds.map((id) => {
-      const lr = race ? cfg.raceLr[id] ?? cfg.defaultLr : Number(this.lrSlider.value);
-      return runDescent(surface, id, surface.defaultStart, cfg.steps, {
+      const lr = race && useTunedRace ? cfg.raceLr[id] ?? cfg.defaultLr : Number(this.lrSlider.value);
+      return runDescent(surface, id, start, cfg.steps, {
         lr,
-        clipNorm: cfg.clipNorm,
+        clipNorm,
+        weightDecay,
       });
     });
 

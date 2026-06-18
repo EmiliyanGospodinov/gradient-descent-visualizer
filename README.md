@@ -27,7 +27,7 @@ This project lets you **see** all of that in 3D — drag to orbit, scroll to zoo
 
 ## Demo
 
-> **Status:** All math verified ✓ (39 tests) · [Live demo](https://ajithpinninti.github.io/gradient-descent-visualizer/) · [Source](https://github.com/ajithpinninti/gradient-descent-visualizer)
+> **Status:** All math verified ✓ (45 tests) · [Live demo](https://ajithpinninti.github.io/gradient-descent-visualizer/) · [Source](https://github.com/ajithpinninti/gradient-descent-visualizer)
 
 [![Gradient descent visualizer demo](assets/demo.gif)](https://ajithpinninti.github.io/gradient-descent-visualizer/)
 
@@ -35,7 +35,7 @@ This project lets you **see** all of that in 3D — drag to orbit, scroll to zoo
 
 **Default view:** a ball starts on a smooth bowl and rolls to the bottom using gradient descent. Switch surfaces to see saddles, multiple minima, and narrow valleys.
 
-**Optimizer race:** enable "Optimizer race" to watch SGD, Momentum, RMSProp, and Adam descend the same surface simultaneously — great for seeing why Adam is the default in deep learning.
+**Optimizer race:** enable "Optimizer race" to watch SGD, Momentum, RMSProp, Adam, and AdamW descend the same surface simultaneously — great for seeing why Adam is the default in deep learning.
 
 **Try it yourself:** https://ajithpinninti.github.io/gradient-descent-visualizer/
 
@@ -49,13 +49,15 @@ This section is written so you can paste the README into **DistilBook** to auto-
 
 Imagine a 3D terrain. Height = error (loss). The neural network's job is to find the **lowest point** on this terrain — that's the best set of weights.
 
-We visualize five classic surfaces:
+We visualize seven classic surfaces:
 
 - **Bowl** — one simple valley. Always works.
 - **Saddle** — flat in the middle but curves up and down in different directions. Shows why "gradient = 0" doesn't always mean "found the answer."
 - **Himmelblau** — four identical bottom points. Same algorithm, different starting points → different answers.
 - **Rosenbrock** — a long curved banana-shaped valley. Plain gradient descent crawls; smarter optimizers fly.
-- **Wavy bowl** — ripples on the way down. Shows why learning rate and momentum matter.
+- **Wavy bowl** — real local minima. Shows how starts can get trapped.
+- **Flat valley** — one direction has no loss gradient. Shows why AdamW's decoupled weight decay matters.
+- **Corrugated valley** — oscillating gradients. Shows why Adam adds momentum to RMSProp.
 
 ### Scene 2 — The gradient
 
@@ -87,8 +89,9 @@ The **loss chart** at the bottom shows loss dropping over steps — that's the w
 | **Momentum** | Build up speed, roll through flats | Rosenbrock, long valleys |
 | **RMSProp** | Smaller steps where gradient is large | Noisy or uneven terrain |
 | **Adam** | Momentum + adaptive rates | Default choice in deep learning |
+| **AdamW** | Adam + decoupled weight decay | Modern default when regularization matters |
 
-Toggle **Optimizer race** to see all four balls on the same surface.
+Toggle **Optimizer race** to see all five balls on the same surface.
 
 ### Scene 5 — Connection to neural networks
 
@@ -106,7 +109,7 @@ This repo is built in **small, verified chunks**:
 |-------|------|--------|
 | 0 | Repo scaffold + test harness | ✅ |
 | 1 | Loss surfaces + analytic gradients (math) | ✅ |
-| 2 | Optimizers: SGD, Momentum, RMSProp, Adam | ✅ |
+| 2 | Optimizers: SGD, Momentum, RMSProp, Adam, AdamW | ✅ |
 | 3 | Trajectory generator (path downhill) | ✅ |
 | 4 | Three.js 3D surface + animated marker | ✅ |
 | 5 | Controls, loss chart, README GIFs | ✅ |
@@ -139,14 +142,21 @@ It tells you which direction increases `f` fastest. **Gradient descent** updates
 | **Saddle** | `x² − y²` | Gradient is zero but it's not a minimum |
 | **Himmelblau** | `(x²+y−11)² + (x+y²−7)²` | Four equal global minima — start point matters |
 | **Rosenbrock** | `(1−x)² + 100(y−x²)²` | Narrow curved valley — why Momentum/Adam help |
-| **Wavy bowl** | `x² + y² + 0.15(1−cos2x)(1−cos2y)` | Rippled landscape — global min at origin, hills in between |
+| **Wavy bowl** | `0.08(x²+y²) + (1−cos5x) + (1−cos5y)` | Rippled landscape — global min at origin, real local minima elsewhere |
+| **Flat valley** | `0.5y²` | No x-gradient — shows why AdamW can shrink unused parameters |
+| **Corrugated valley** | `0.02x² + 0.5y² + 0.02(1−cos5x)` | Oscillating gradients — shows why Adam adds momentum to RMSProp |
 
 ### Optimizers (from scratch)
 
 - **SGD** — plain gradient step
 - **Momentum** — accumulates velocity, rolls through flat regions
 - **RMSProp** — adapts step size per dimension
-- **Adam** — combines momentum + adaptive rates (default in most deep learning)
+- **Adam** — combines momentum + adaptive rates
+- **AdamW** — Adam with decoupled weight decay, common in modern deep learning
+
+On **Flat valley**, try Adam vs AdamW with weight decay > 0: Adam solves `y` but keeps `x` near its start because the loss has no x-gradient; AdamW also solves `y` while decaying `x` toward zero.
+
+On **Corrugated valley**, compare RMSProp and Adam. RMSProp rescales the current gradient, but Adam also keeps a first-moment average, so it can smooth through oscillating gradient directions and reach a lower basin.
 
 ---
 
@@ -171,8 +181,9 @@ npx serve .
 1. Default **Bowl** surface loads — colored 3D terrain visible
 2. Click **▶ Play** — blue ball rolls toward center, loss chart drops
 3. Switch to **Himmelblau** — ball finds one of four minima
-4. Enable **Optimizer race** — four colored balls descend together
+4. Enable **Optimizer race** — five colored balls descend together
 5. Switch to **Rosenbrock** — Adam/Momentum beat plain SGD visually
+6. Turn off **Use tuned race rates** or **Clip gradients** to demonstrate unstable/blowing-up updates
 
 ---
 
@@ -182,7 +193,7 @@ npx serve .
 gradient-descent-visualizer/
 ├── src/
 │   ├── surfaces.js      # f(x,y) and ∇f — verified against finite differences
-│   ├── optimizers.js    # SGD, Momentum, RMSProp, Adam
+│   ├── optimizers.js    # SGD, Momentum, RMSProp, Adam, AdamW
 │   ├── descent.js       # runDescent() + gradient clipping + divergence guard
 │   ├── visConfig.js     # tuned per-surface learning rates / clip values
 │   ├── scene3d.js       # Three.js mesh + bloom glow (visual layer)
@@ -201,6 +212,8 @@ Steep surfaces like **Rosenbrock** have huge gradients near the start. With one 
 
 - **Gradient clipping** — the step size is capped so it never blows up (the *true* gradient is still shown in the stats; only the *step* is clipped).
 - **Per-optimizer learning rates** in race mode — SGD needs a smaller rate than Adam, so each optimizer gets a rate that keeps it stable. These are tuned and locked in `visConfig.js`.
+- **Weight decay control** — AdamW uses this to demonstrate decoupled parameter shrinkage, especially on the flat-valley surface.
+- **Safety controls** — turn off tuned race rates to make all optimizers share the visible learning-rate slider, and turn off gradient clipping to show exploding steps on steep landscapes.
 - **Divergence guard** — if any run still goes non-finite, it stops cleanly instead of drawing `NaN`.
 
 This is why, on Rosenbrock, you'll see **SGD stall in the valley while Momentum and Adam reach the bottom** — that's the real behavior, not a bug.

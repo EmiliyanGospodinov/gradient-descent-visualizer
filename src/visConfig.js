@@ -13,34 +13,53 @@ export const VIS_CONFIG = {
     clipNorm: Infinity,
     steps: 120,
     defaultLr: 0.06,
-    raceLr: { sgd: 0.06, momentum: 0.04, rmsprop: 0.1, adam: 0.1 },
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.06, momentum: 0.04, rmsprop: 0.1, adam: 0.1, adamw: 0.1 },
   },
   saddle: {
     clipNorm: 1.5,
     steps: 60,
     defaultLr: 0.02,
-    raceLr: { sgd: 0.02, momentum: 0.012, rmsprop: 0.04, adam: 0.04 },
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.02, momentum: 0.012, rmsprop: 0.04, adam: 0.04, adamw: 0.04 },
   },
   himmelblau: {
     clipNorm: 6,
     steps: 160,
     defaultLr: 0.02,
-    raceLr: { sgd: 0.02, momentum: 0.02, rmsprop: 0.1, adam: 0.1 },
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.02, momentum: 0.02, rmsprop: 0.1, adam: 0.1, adamw: 0.1 },
   },
   rosenbrock: {
     clipNorm: 4,
     steps: 400,
     defaultLr: 0.01,
-    raceLr: { sgd: 0.02, momentum: 0.01, rmsprop: 0.05, adam: 0.012 },
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.02, momentum: 0.01, rmsprop: 0.05, adam: 0.012, adamw: 0.012 },
   },
   wavy: {
     clipNorm: 6,
     steps: 140,
     defaultLr: 0.05,
-    raceLr: { sgd: 0.05, momentum: 0.04, rmsprop: 0.08, adam: 0.08 },
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.05, momentum: 0.04, rmsprop: 0.08, adam: 0.08, adamw: 0.08 },
+  },
+  flatvalley: {
+    clipNorm: Infinity,
+    steps: 180,
+    defaultLr: 0.08,
+    weightDecay: 0.12,
+    raceLr: { sgd: 0.08, momentum: 0.04, rmsprop: 0.08, adam: 0.08, adamw: 0.08 },
+  },
+  corrugated: {
+    clipNorm: Infinity,
+    steps: 220,
+    defaultLr: 0.06,
+    weightDecay: 0.01,
+    raceLr: { sgd: 0.03, momentum: 0.04, rmsprop: 0.06, adam: 0.06, adamw: 0.06 },
   },
 };
 
 export function getVisConfig(id) {
-  return VIS_CONFIG[id] ?? { clipNorm: Infinity, steps: 150, defaultLr: 0.05, raceLr: {} };
+  return VIS_CONFIG[id] ?? { clipNorm: Infinity, steps: 150, defaultLr: 0.05, weightDecay: 0.01, raceLr: {} };
 }

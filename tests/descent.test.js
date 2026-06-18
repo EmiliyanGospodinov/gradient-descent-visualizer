@@ -65,14 +65,15 @@ await runSuite("descent trajectory", {
     assert(traj[traj.length - 1].diverged === true, "last point flagged diverged");
   },
 
-  "race configs keep all four optimizers finite on every surface": () => {
+  "race configs keep all optimizers finite on every surface": () => {
     for (const [sid, surface] of Object.entries(SURFACES)) {
       const cfg = VIS_CONFIG[sid];
       assert(cfg, `vis config exists for ${sid}`);
-      for (const id of ["sgd", "momentum", "rmsprop", "adam"]) {
+      for (const id of ["sgd", "momentum", "rmsprop", "adam", "adamw"]) {
         const traj = runDescent(surface, id, surface.defaultStart, cfg.steps, {
           lr: cfg.raceLr[id],
           clipNorm: cfg.clipNorm,
+          weightDecay: cfg.weightDecay,
         });
         const last = traj[traj.length - 1];
         assert(Number.isFinite(last.x) && Number.isFinite(last.y), `${sid}/${id} x,y finite`);
@@ -91,12 +92,55 @@ await runSuite("descent trajectory", {
     assertClose(small[0], 1, 1e-9);
   },
 
-  "wavy bowl: SGD from default start reaches origin": () => {
+  "wavy bowl: SGD from default start gets trapped in a local minimum": () => {
     const start = SURFACES.wavy.defaultStart;
     const traj = runDescentUntilConverged(SURFACES.wavy, "sgd", start, { lr: 0.05, maxSteps: 3000, tolerance: 0.01 });
     const summary = summarizeDescent(traj, SURFACES.wavy, 0.3);
-    assert(summary.reachedKnownMinimum);
-    assertClose(summary.endLoss, 0, 0.05);
+    assert(summary.lossDecreased);
+    assert(!summary.reachedKnownMinimum, "default start should not reach the global origin");
+    assert(summary.endGradNorm < 0.01, "should settle at a stationary local minimum");
+    assert(summary.endLoss > 0.5, "local minimum should be visibly worse than the global minimum");
+  },
+
+  "flat valley: AdamW shrinks unused coordinate while Adam does not": () => {
+    const surface = SURFACES.flatvalley;
+    const cfg = VIS_CONFIG.flatvalley;
+    const start = surface.defaultStart;
+    const adam = runDescent(surface, "adam", start, cfg.steps, {
+      lr: cfg.raceLr.adam,
+      clipNorm: cfg.clipNorm,
+      weightDecay: cfg.weightDecay,
+    });
+    const adamw = runDescent(surface, "adamw", start, cfg.steps, {
+      lr: cfg.raceLr.adamw,
+      clipNorm: cfg.clipNorm,
+      weightDecay: cfg.weightDecay,
+    });
+    const adamLast = adam[adam.length - 1];
+    const adamwLast = adamw[adamw.length - 1];
+    assertClose(adamLast.x, start.x, 1e-12);
+    assert(Math.abs(adamwLast.x) < 0.6, "AdamW should decay the flat x coordinate");
+    assert(adamLast.loss < 0.01 && adamwLast.loss < 0.01, "both should solve the y loss");
+  },
+
+  "corrugated valley: Adam reaches a lower basin than RMSProp": () => {
+    const surface = SURFACES.corrugated;
+    const cfg = VIS_CONFIG.corrugated;
+    const start = surface.defaultStart;
+    const rmsprop = runDescent(surface, "rmsprop", start, cfg.steps, {
+      lr: cfg.raceLr.rmsprop,
+      clipNorm: cfg.clipNorm,
+      weightDecay: cfg.weightDecay,
+    });
+    const adam = runDescent(surface, "adam", start, cfg.steps, {
+      lr: cfg.raceLr.adam,
+      clipNorm: cfg.clipNorm,
+      weightDecay: cfg.weightDecay,
+    });
+    const rmsLast = rmsprop[rmsprop.length - 1];
+    const adamLast = adam[adam.length - 1];
+    assert(rmsLast.loss > 0.1, "RMSProp should remain in the outer ripple basin");
+    assert(adamLast.loss < 0.04, "Adam should reach the lower inner basin");
   },
 });
 

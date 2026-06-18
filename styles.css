@@ -128,6 +128,30 @@ header h1 {
   padding: 8px;
 }
 
+.range-meta,
+.range-ticks {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.range-meta {
+  margin-top: 2px;
+  font-size: 0.74rem;
+}
+
+.range-ticks {
+  margin-top: 1px;
+  font-size: 0.64rem;
+  line-height: 1.2;
+}
+
+.range-ticks span {
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .hint {
   font-size: 0.8rem;
   color: var(--muted);

@@ -37,6 +37,14 @@ await runSuite("optimizers", {
     assert(result.x < 2 && result.y < 2);
   },
 
+  "AdamW decouples weight decay from gradient step": () => {
+    const opt = OPTIMIZERS.adamw;
+    const state = opt.createState(0.9, 0.999, 1e-8, 0.1);
+    const result = opt.step(2, 2, [0, 0], 0.1, state);
+    assertClose(result.x, 1.98, 1e-9);
+    assertClose(result.y, 1.98, 1e-9);
+  },
+
   "getOptimizer throws on unknown": () => {
     let threw = false;
     try { getOptimizer("fake"); } catch { threw = true; }
@@ -69,6 +77,13 @@ await runSuite("optimizers convergence", {
 
   "Adam converges on bowl": () => {
     const traj = runDescentUntilConverged(SURFACES.bowl, "adam", { x: 2.5, y: 2.5 }, { lr: 0.1 });
+    const summary = summarizeDescent(traj, SURFACES.bowl, 0.3);
+    assert(summary.reachedKnownMinimum);
+    assertClose(summary.endLoss, 0, 0.05);
+  },
+
+  "AdamW converges on bowl": () => {
+    const traj = runDescentUntilConverged(SURFACES.bowl, "adamw", { x: 2.5, y: 2.5 }, { lr: 0.1 });
     const summary = summarizeDescent(traj, SURFACES.bowl, 0.3);
     assert(summary.reachedKnownMinimum);
     assertClose(summary.endLoss, 0, 0.05);

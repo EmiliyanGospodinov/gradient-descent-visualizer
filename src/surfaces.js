@@ -90,20 +90,48 @@ export const SURFACES = {
   wavy: {
     id: "wavy",
     name: "Wavy bowl (local minima)",
-    description: "Ripples create local minima; the deepest valley is still at (0, 0).",
+    description: "Ripples create real local minima; the deepest valley is still at (0, 0).",
     domain: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
     f(x, y) {
-      // Always >= 0: bowl + non-negative ripple term. Min at origin.
-      const ripple = 0.15 * (1 - Math.cos(2 * x)) * (1 - Math.cos(2 * y));
-      return x * x + y * y + ripple;
+      // Rastrigin-style bowl: non-negative ripples plus a weak quadratic term.
+      // The origin is the global minimum, but the cosine wells create local minima.
+      return 0.08 * (x * x + y * y) + (1 - Math.cos(5 * x)) + (1 - Math.cos(5 * y));
     },
     grad(x, y) {
-      const dRippleDx = 0.15 * 2 * Math.sin(2 * x) * (1 - Math.cos(2 * y));
-      const dRippleDy = 0.15 * 2 * (1 - Math.cos(2 * x)) * Math.sin(2 * y);
-      return [2 * x + dRippleDx, 2 * y + dRippleDy];
+      return [0.16 * x + 5 * Math.sin(5 * x), 0.16 * y + 5 * Math.sin(5 * y)];
     },
     knownMinima: [{ x: 0, y: 0 }],
     defaultStart: { x: 2.5, y: -2.0 },
+  },
+
+  flatvalley: {
+    id: "flatvalley",
+    name: "Flat valley (weight decay)",
+    description: "The loss is flat in x, so only weight decay has a reason to shrink that parameter.",
+    domain: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
+    f(x, y) {
+      return 0.5 * y * y;
+    },
+    grad(x, y) {
+      return [0, y];
+    },
+    knownMinima: [{ x: 0, y: 0 }],
+    defaultStart: { x: 2.5, y: 2.5 },
+  },
+
+  corrugated: {
+    id: "corrugated",
+    name: "Corrugated valley (RMSProp stalls)",
+    description: "Small ripples make the gradient direction oscillate; Adam's momentum smooths this better than RMSProp alone.",
+    domain: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
+    f(x, y) {
+      return 0.02 * x * x + 0.5 * y * y + 0.02 * (1 - Math.cos(5 * x));
+    },
+    grad(x, y) {
+      return [0.04 * x + 0.1 * Math.sin(5 * x), y];
+    },
+    knownMinima: [{ x: 0, y: 0 }],
+    defaultStart: { x: 2.8, y: 2.2 },
   },
 };
 

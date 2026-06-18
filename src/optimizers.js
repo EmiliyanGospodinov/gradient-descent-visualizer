@@ -98,6 +98,40 @@ export const OPTIMIZERS = {
       };
     },
   },
+
+  adamw: {
+    id: "adamw",
+    name: "AdamW",
+    description: "Adam with decoupled weight decay — a common modern default.",
+    defaultLr: 0.1,
+    defaultBeta1: 0.9,
+    defaultBeta2: 0.999,
+    defaultWeightDecay: 0.01,
+    createState(beta1 = 0.9, beta2 = 0.999, eps = 1e-8, weightDecay = 0.01) {
+      return { mx: 0, my: 0, vx: 0, vy: 0, t: 0, beta1, beta2, eps, weightDecay };
+    },
+    step(x, y, grad, lr, state) {
+      const [gx, gy] = grad;
+      const { beta1, beta2, eps, weightDecay } = state;
+      const t = state.t + 1;
+
+      const mx = beta1 * state.mx + (1 - beta1) * gx;
+      const my = beta1 * state.my + (1 - beta1) * gy;
+      const vx = beta2 * state.vx + (1 - beta2) * gx * gx;
+      const vy = beta2 * state.vy + (1 - beta2) * gy * gy;
+
+      const mxHat = mx / (1 - Math.pow(beta1, t));
+      const myHat = my / (1 - Math.pow(beta1, t));
+      const vxHat = vx / (1 - Math.pow(beta2, t));
+      const vyHat = vy / (1 - Math.pow(beta2, t));
+
+      return {
+        x: x - lr * weightDecay * x - (lr * mxHat) / (Math.sqrt(vxHat) + eps),
+        y: y - lr * weightDecay * y - (lr * myHat) / (Math.sqrt(vyHat) + eps),
+        state: { ...state, mx, my, vx, vy, t },
+      };
+    },
+  },
 };
 
 export function getOptimizer(id) {
@@ -117,6 +151,13 @@ export function createOptimizerState(id, options = {}) {
       return opt.createState(
         options.beta1 ?? opt.defaultBeta1,
         options.beta2 ?? opt.defaultBeta2
+      );
+    case "adamw":
+      return opt.createState(
+        options.beta1 ?? opt.defaultBeta1,
+        options.beta2 ?? opt.defaultBeta2,
+        options.eps,
+        options.weightDecay ?? opt.defaultWeightDecay
       );
     default:
       return opt.createState();
